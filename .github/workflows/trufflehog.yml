@@ -1,0 +1,25 @@
+name: DevSecOps - TruffleHog Secret Scan
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  trufflehog:
+    name: Scan Verified Secrets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Indispensable pour analyser tout l'historique des commits
+
+      - name: TruffleHog OSS Scan
+        uses: trufflesecurity/trufflehog@main
+        with:
+          # Analyse tout le depot (ou uniquement le differentiel sur une PR)
+          # --fail est deja ajoute par l'action elle-meme : le remettre ici
+          # fait planter le job ("flag 'fail' cannot be repeated")
+          extra_args: --only-verified
