@@ -1,0 +1,41 @@
+name: DevSecOps - Trivy SCA Dependency Scan
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+  security-events: write # Permet d'importer les alertes SARIF dans GitHub Security
+
+jobs:
+  trivy-sca:
+    name: Trivy SCA Quality Gate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Run Trivy Vulnerability Scanner in FS (Filesystem) mode
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          format: "sarif"
+          output: "trivy-results.sarif"
+          severity: "HIGH,CRITICAL"
+          # En SARIF, Trivy ignore "severity" par defaut et sort TOUTES les CVE.
+          # Sans cette option, la Quality Gate bloquerait aussi sur LOW/MEDIUM.
+          limit-severities-for-sarif: true
+          exit-code: "1" # Fait echouer le job si une faille HIGH/CRITICAL est detectee
+          ignore-unfixed: true # Ne bloque pas s'il n'existe aucun correctif officiel
+
+      - name: Upload Trivy SARIF report to GitHub Security
+        uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3.39.5
+        if: always() # Publie le rapport meme si Trivy a echoue
+        with:
+          sarif_file: "trivy-results.sarif"
+          category: trivy # Distingue ces alertes de celles de Semgrep dans l'onglet Security
