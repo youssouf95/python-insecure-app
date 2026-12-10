@@ -8,7 +8,8 @@ on:
 
 permissions:
   contents: read
-  security-events: write # Requis pour publier les alertes SARIF dans l'onglet Security de GitHub
+  security-events: write # Requis pour publier les alertes dans l'onglet Security
+  actions: read          # Requis pour la gestion des artefacts de build
 
 jobs:
   semgrep-sast:
@@ -20,7 +21,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Run Semgrep SAST Analysis
+
+      - name: Run Semgrep SAST Scan
         run: |
           semgrep scan \
             --config "p/default" \
@@ -29,8 +31,16 @@ jobs:
             --output semgrep-results.sarif \
             --error
 
-      - name: Upload SARIF report to GitHub Advanced Security
+      - name: Upload SARIF to GitHub Security
         uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3.39.5
-        if: always() # Publie le rapport meme si Semgrep a trouve des failles et a echoue
+        if: always()
         with:
           sarif_file: semgrep-results.sarif
+
+      - name: Upload SARIF Artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: semgrep-results.sarif
+          path: semgrep-results.sarif
+          retention-days: 14
