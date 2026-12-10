@@ -1,0 +1,12 @@
+# .trivyignore
+# Format attendu : ID de CVE + justification obligatoire + date d'expiration + relecteur.
+# "exp:AAAA-MM-JJ" est lu par Trivy : apres cette date, l'exception tombe
+# automatiquement et la CVE fait de nouveau echouer la CI.
+
+# CVE-2026-97687 : urllib3 - interception du trafic via un proxy HTTPS (configuration TLS du proxy)
+# Justification AppSec : l'application n'utilise aucun proxy HTTPS sortant
+# (pas de ProxyManager, pas de variable HTTPS_PROXY en production).
+# Le code vulnerable n'est jamais atteint (Reachability nulle).
+# Date d'expiration de l'exception : 2027-03-10 (revue obligatoire a cette date)
+# Revue par : Security Champion ESIEA
+CVE-2026-97687 exp:2027-03-10
