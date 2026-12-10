@@ -2,7 +2,7 @@ name: DevSecOps - TruffleHog Secret Scan
 
 on:
   push:
-    branches: ["main"]
+    branches: ["**"]
   pull_request:
     branches: ["main"]
 
@@ -19,7 +19,8 @@ jobs:
       - name: TruffleHog OSS Scan
         uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
         with:
-          # Analyse tout le depot (ou uniquement le differentiel sur une PR)
-          # --fail est deja ajoute par l'action elle-meme : le remettre ici
-          # fait planter le job ("flag 'fail' cannot be repeated")
-          extra_args: --only-verified
+          base: "" # Force un scan complet du depot (pas seulement le differentiel)
+          # Bloque sur les secrets verifies ET non verifies.
+          # --fail est deja ajoute par l'action elle-meme : ne pas le remettre ici
+          # ("flag 'fail' cannot be repeated")
+          extra_args: --results=verified,unverified
