@@ -5,6 +5,7 @@ on:
     branches: ["**"]
   pull_request:
     branches: ["main"]
+  workflow_dispatch: # Lancement manuel = seul cas ou l'action scanne TOUT l'historique
 
 jobs:
   trufflehog:
