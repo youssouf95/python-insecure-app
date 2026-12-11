@@ -52,6 +52,12 @@ COPY --chown=nonroot:nonroot app ./app
 USER nonroot:nonroot
 
 EXPOSE 1337
+
+# HEALTHCHECK sans shell ni curl (absents de la distroless) : forme exec + Python
+# de l'image. Docker marque le conteneur "unhealthy" si /docs ne repond plus (CKV_DOCKER_2)
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD ["/opt/venv/bin/python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:1337/docs', timeout=2)"]
+
 # uvicorn directement (et non "fastapi run") : evite d'embarquer fastapi[standard]
 # et ses dizaines de dependances supplementaires -> surface d'attaque reduite
 ENTRYPOINT ["/opt/venv/bin/python3", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "1337"]

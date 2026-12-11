@@ -1,0 +1,18 @@
+# Configuration Checkov (lue par le workflow .github/workflows/checkov.yml)
+# Perimetre de la Quality Gate IaC = ce qui est reellement deploye :
+#   - infra/ (Terraform GCP)
+#   - Dockerfile.hardened (image livree, scannee aussi par trivy-image.yml)
+framework:
+  - terraform
+  - dockerfile
+# Variantes de demonstration heritees du projet amont (trottomv/python-insecure-app),
+# utilisees seulement par le justfile, jamais construites par notre CI ni deployees.
+# Exclusion explicite et versionnee (donc revue en PR) plutot qu'un soft_fail global.
+# Decision AppSec : a revoir si l'une de ces images devient livrable. Revue le 2027-06-11.
+skip-path:
+  - Dockerfile\.alpine
+  - Dockerfile\.debian_dhi
+  - Dockerfile\.distroless
+  - Dockerfile\.wolfi
+  - caddy/
+  - (^|/)Dockerfile$

@@ -24,6 +24,7 @@ jobs:
         uses: bridgecrewio/checkov-action@fbad74212186c2f7e34d7c9ca11520926da12d14 # v12.3150.0
         with:
           directory: .
+          config_file: .checkov.yaml # Perimetre et exclusions documentes (revus en PR)
           framework: terraform,dockerfile
           output_format: cli,sarif
           # "console" = logs du job ; checkov-results.sarif = dossier contenant results_sarif.sarif
