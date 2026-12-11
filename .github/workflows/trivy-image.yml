@@ -23,7 +23,7 @@ jobs:
       # L'image est construite sur le runner et auditee AVANT tout push vers un registre
       - name: Build Docker image
         run: |
-          docker build -f Dockerfile.vulnerable -t python-insecure-app:${{ github.sha }} .
+          docker build -f Dockerfile.hardened -t python-insecure-app:${{ github.sha }} .
 
       - name: Run Trivy Vulnerability Scanner (Image Mode)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -37,6 +37,31 @@ jobs:
           limit-severities-for-sarif: true
           exit-code: "1" # Quality Gate bloquante si une faille HIGH/CRITICAL corrigeable est presente
           ignore-unfixed: true # On ne bloque que sur ce qu'on PEUT corriger
+
+      # Astuce : sur un compte GitHub gratuit, l'onglet Security n'affiche pas toujours
+      # les alertes du scan d'image -> on publie aussi un tableau lisible dans le resume du run
+      - name: Trivy table report (toutes les HIGH/CRITICAL, corrigeables ou non)
+        if: always()
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: "python-insecure-app:${{ github.sha }}"
+          format: "table"
+          output: "trivy-image-results.txt"
+          severity: "HIGH,CRITICAL"
+          exit-code: "0" # Rapport informatif : c'est le step precedent qui bloque
+          skip-setup-trivy: true
+
+      - name: Publier le rapport dans le GitHub Step Summary
+        if: always()
+        run: |
+          {
+            echo "## Trivy Image : python-insecure-app (Dockerfile.hardened)"
+            echo "Image : \`$(docker images python-insecure-app:${{ github.sha }} --format '{{.Size}}')\` | Utilisateur : \`$(docker inspect --format '{{.Config.User}}' python-insecure-app:${{ github.sha }})\`"
+            echo "Quality Gate : bloque sur les HIGH/CRITICAL **corrigeables** (ignore-unfixed)."
+            echo '```'
+            cat trivy-image-results.txt 2>/dev/null || echo "rapport indisponible"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Trivy Image SARIF report to GitHub Security
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
