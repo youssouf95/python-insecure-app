@@ -2,6 +2,7 @@
 *.md
 *.svg
 *.txt
+!requirements.txt
 **/__pycache__
 **/*.po
 **/lost+found

@@ -1,0 +1,79 @@
+name: DevSecOps - Trivy Container Image Scan
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch: # Lancement manuel depuis l'onglet Actions
+
+permissions:
+  contents: read
+  security-events: write # Permet de publier les alertes SARIF dans l'onglet Security de GitHub
+
+jobs:
+  docker-build-and-scan:
+    name: Build & Scan Docker Image (Trivy)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # L'image est construite sur le runner et auditee AVANT tout push vers un registre
+      - name: Build Docker image
+        run: |
+          docker build -f Dockerfile.hardened -t python-insecure-app:${{ github.sha }} .
+
+      - name: Run Trivy Vulnerability Scanner (Image Mode)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: "python-insecure-app:${{ github.sha }}" # Couches OS + bibliotheques systeme + paquets Python
+          format: "sarif"
+          output: "trivy-image-results.sarif"
+          severity: "HIGH,CRITICAL"
+          # En SARIF, Trivy ignore "severity" par defaut (vu au TP Trivy FS) : sans cette option
+          # le rapport contiendrait aussi les LOW/MEDIUM
+          limit-severities-for-sarif: true
+          exit-code: "1" # Quality Gate bloquante si une faille HIGH/CRITICAL corrigeable est presente
+          ignore-unfixed: true # On ne bloque que sur ce qu'on PEUT corriger
+
+      # Astuce : sur un compte GitHub gratuit, l'onglet Security n'affiche pas toujours
+      # les alertes du scan d'image -> on publie aussi un tableau lisible dans le resume du run
+      - name: Trivy table report (toutes les HIGH/CRITICAL, corrigeables ou non)
+        if: always()
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: "python-insecure-app:${{ github.sha }}"
+          format: "table"
+          output: "trivy-image-results.txt"
+          severity: "HIGH,CRITICAL"
+          exit-code: "0" # Rapport informatif : c'est le step precedent qui bloque
+          skip-setup-trivy: true
+
+      - name: Publier le rapport dans le GitHub Step Summary
+        if: always()
+        run: |
+          {
+            echo "## Trivy Image : python-insecure-app (Dockerfile.hardened)"
+            echo "Image : \`$(docker images python-insecure-app:${{ github.sha }} --format '{{.Size}}')\` | Utilisateur : \`$(docker inspect --format '{{.Config.User}}' python-insecure-app:${{ github.sha }})\`"
+            echo "Quality Gate : bloque sur les HIGH/CRITICAL **corrigeables** (ignore-unfixed)."
+            echo '```'
+            cat trivy-image-results.txt 2>/dev/null || echo "rapport indisponible"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Trivy Image SARIF report to GitHub Security
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        if: always()
+        with:
+          sarif_file: "trivy-image-results.sarif"
+          category: trivy-image # Distingue ces alertes de celles de Trivy FS et de Semgrep
+
+      - name: Upload Trivy Image Report Artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: trivy-image-results.sarif
+          path: trivy-image-results.sarif
+          retention-days: 14

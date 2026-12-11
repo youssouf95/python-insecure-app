@@ -1,0 +1,57 @@
+# syntax=docker/dockerfile:1
+
+# =============================================================================
+# STAGE 1 : BUILDER (installation isolee des dependances Python dans /opt/venv)
+# =============================================================================
+# Debian 13 et non python:3.13-slim : le venv doit etre construit avec le MEME
+# Python que l'image finale (/usr/bin/python3 de Debian 13). Un venv cree avec
+# python:3.13-slim pointe vers /usr/local/bin/python3, qui n'existe pas dans
+# l'image distroless -> venv casse au demarrage.
+# Image epinglee par digest : un tag (13-slim) peut etre reecrit, pas un digest.
+FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS builder
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    VIRTUAL_ENV=/opt/venv
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 python3-venv \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN python3 -m venv ${VIRTUAL_ENV}
+ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
+
+WORKDIR /app
+COPY requirements.txt .
+# requirements.txt est un lockfile (tout est epingle en ==) ; puis on retire pip
+# du venv : inutile a l'execution et source de CVE
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip uninstall -y pip
+
+# =============================================================================
+# STAGE 2 : RUNTIME DISTROLESS NON-ROOT (zero shell, zero outil d'attaque)
+# =============================================================================
+FROM gcr.io/distroless/python3-debian13:nonroot@sha256:ea9e345788506e3b546f48ac256f461ab4c98bd08360878ae27fb1ec500304f0 AS runtime
+
+LABEL project="Python Insecure App" \
+      service="FastAPI" \
+      security.hardened="distroless-nonroot"
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:/usr/bin:/bin"
+
+WORKDIR /app
+
+# On copie UNIQUEMENT l'environnement virtuel et le code applicatif depuis le builder
+COPY --from=builder --chown=nonroot:nonroot /opt/venv /opt/venv
+COPY --chown=nonroot:nonroot app ./app
+
+# Execution strictement non-root (UID 65532)
+USER nonroot:nonroot
+
+EXPOSE 1337
+# uvicorn directement (et non "fastapi run") : evite d'embarquer fastapi[standard]
+# et ses dizaines de dependances supplementaires -> surface d'attaque reduite
+ENTRYPOINT ["/opt/venv/bin/python3", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "1337"]
