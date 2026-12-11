@@ -5,6 +5,7 @@ on:
     branches: ["main"]
   pull_request:
     branches: ["main"]
+  workflow_dispatch: # Lancement manuel (sur n'importe quelle branche) depuis l'onglet Actions
 
 permissions:
   contents: read
@@ -39,3 +40,61 @@ jobs:
         with:
           sarif_file: "trivy-results.sarif"
           category: trivy # Distingue ces alertes de celles de Semgrep dans l'onglet Security
+
+  # Job 2 (en parallele) : triage par le risque reel, matrice P0-P4
+  # Score = Contexte de l'actif (1-3) x Severite CVSS (1-3) x Exploitabilite CISA KEV (0-3)
+  trivy-triage:
+    name: Risk-based Triage (P0-P4)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # Moindre privilege : ce job n'ecrit rien dans GitHub Security
+    env:
+      ASSET_CONTEXT: "3" # python-insecure-app est exposee sur Internet
+      FAIL_ON: "P0"      # Bloque seulement si une vulnerabilite est P0 (SLA < 24h)
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Trivy scan (JSON, toutes severites)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          scanners: "vuln"
+          format: "json"
+          output: "trivy-results.json"
+          exit-code: "0" # Ce scan alimente le triage, ce n'est pas lui qui bloque
+
+      - name: Telecharger le catalogue CISA KEV
+        run: |
+          curl -sSfL --retry 3 -o kev.json \
+            https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json \
+            || echo "::warning::Catalogue CISA KEV indisponible, triage sans KEV"
+
+      - name: Trier les vulnerabilites (P0-P4)
+        run: |
+          set +e
+          KEV_ARG=""
+          if [ -s kev.json ]; then KEV_ARG="--kev kev.json"; fi
+          python3 scripts/triage.py --trivy trivy-results.json --context "$ASSET_CONTEXT" \
+            $KEV_ARG --fail-on "$FAIL_ON" --no-color | tee triage.txt
+          status=${PIPESTATUS[0]}
+          {
+            echo "## Triage SCA : Contexte x CVSS x KEV"
+            echo "Contexte de l'actif = $ASSET_CONTEXT, Quality Gate = $FAIL_ON"
+            echo '```'
+            cat triage.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+
+      - name: Publier le rapport de triage
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: triage-sca
+          path: |
+            triage.txt
+            trivy-results.json
+          retention-days: 14
