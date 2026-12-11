@@ -77,7 +77,7 @@ jobs:
           set +e
           KEV_ARG=""
           if [ -s kev.json ]; then KEV_ARG="--kev kev.json"; fi
-          python3 scripts/triage.py --trivy trivy-results.json --context "$ASSET_CONTEXT" \
+          python3 vulnerability_triage/vulnerabilities_management_and_triage.py --trivy trivy-results.json --context "$ASSET_CONTEXT" \
             $KEV_ARG --fail-on "$FAIL_ON" --no-color | tee triage.txt
           status=${PIPESTATUS[0]}
           {
