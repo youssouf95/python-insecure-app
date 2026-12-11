@@ -18,7 +18,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Run Trivy Vulnerability Scanner in FS (Filesystem) mode
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -35,7 +35,7 @@ jobs:
           ignore-unfixed: true # Ne bloque pas s'il n'existe aucun correctif officiel
 
       - name: Upload Trivy SARIF report to GitHub Security
-        uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         if: always() # Publie le rapport meme si Trivy a echoue
         with:
           sarif_file: "trivy-results.sarif"
@@ -49,12 +49,12 @@ jobs:
     permissions:
       contents: read # Moindre privilege : ce job n'ecrit rien dans GitHub Security
     env:
-      ASSET_CONTEXT: "3" # python-insecure-app est exposee sur Internet
+      ASSET_CONTEXT: "INTERNET_FACING_CRITICAL" # = 3 : python-insecure-app est exposee sur Internet
       FAIL_ON: "P0"      # Bloque seulement si une vulnerabilite est P0 (SLA < 24h)
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Trivy scan (JSON, toutes severites)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -90,7 +90,7 @@ jobs:
           exit $status
 
       - name: Publier le rapport de triage
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: triage-sca
